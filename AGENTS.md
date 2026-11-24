@@ -1,9 +1,17 @@
 # Instructions for AI coding agents
 
-You are helping a person install and run **pestpp-sup v0.4.0-beta.10**, a program that runs
-pestpp-glm calibrations in rounds with an LLM reviewing each round. Follow these steps in order.
-Where a step says to ask the person, ask and wait for the answer. Tell the person what you did at
-the end (see "Report").
+You are helping a person install and use **pestpp-sup v0.4.0-beta.11**. The archive holds two
+programs that use the same LLM review:
+- **`pestpp-sup`** runs a whole calibration: pestpp-glm in rounds, with the LLM reviewing each
+  round and pestpp-sup writing the next round's control file.
+- **`pestpp-rev`** is the review alone, for a person who runs pestpp-glm themselves:
+  - `pestpp-rev -new case.pst` reviews the setup and writes `case_r0.pst`;
+  - after their pestpp-glm run of it, `pestpp-rev case_r0.pst` reviews that run and writes
+    `case_r1.pst`, and so on.
+
+Installation (steps 1 to 6) is the same for both. Ask early which way the person wants to work,
+because it decides steps 7 and 8. Follow the steps in order. Where a step says to ask the person,
+ask and wait for the answer. Tell the person what you did at the end (see "Report").
 
 The other files of this repository are the reference: [README.md](README.md) for what the program
 does, [LLM-SETUP.md](LLM-SETUP.md) for connecting an LLM, [SETTINGS.md](SETTINGS.md) for every
@@ -36,9 +44,9 @@ Find the operating system and processor (`uname -s`, `uname -m` on macOS and Lin
 
 | System | File |
 |---|---|
-| Windows, x64 (`AMD64`) | `pestpp-sup-v0.4.0-beta.10-windows-x64.zip` |
-| Linux, x86_64 | `pestpp-sup-v0.4.0-beta.10-linux-x64.tar.gz` |
-| macOS, arm64 (Apple processor) | `pestpp-sup-v0.4.0-beta.10-macos-arm64.tar.gz` |
+| Windows, x64 (`AMD64`) | `pestpp-sup-v0.4.0-beta.11-windows-x64.zip` |
+| Linux, x86_64 | `pestpp-sup-v0.4.0-beta.11-linux-x64.tar.gz` |
+| macOS, arm64 (Apple processor) | `pestpp-sup-v0.4.0-beta.11-macos-arm64.tar.gz` |
 
 There is no build for macOS on Intel, Linux on ARM or Windows on ARM: if the machine is one of
 those, stop and tell the person.
@@ -53,8 +61,8 @@ Ask the person where to install (suggest `~/pestpp-sup` on macOS and Linux,
 `$env:USERPROFILE\pestpp-sup` on Windows). Download the archive and the checksum file:
 
 ```
-https://github.com/cfbrush/pestpp-sup-beta/releases/download/v0.4.0-beta.10/<file>
-https://github.com/cfbrush/pestpp-sup-beta/releases/download/v0.4.0-beta.10/SHA256SUMS.txt
+https://github.com/cfbrush/pestpp-sup-beta/releases/download/v0.4.0-beta.11/<file>
+https://github.com/cfbrush/pestpp-sup-beta/releases/download/v0.4.0-beta.11/SHA256SUMS.txt
 ```
 
 Verify the archive before unpacking it, and stop if the checksum does not match:
@@ -72,15 +80,15 @@ Verify the archive before unpacking it, and stop if the checksum does not match:
 | macOS, Linux | `tar -xzf <file>` |
 | Windows (PowerShell) | `Expand-Archive <file> -DestinationPath .` |
 
-Each archive unpacks to one folder, `pestpp-sup-v0.4.0-beta.10-<platform>`. In it are
-`pestpp-sup` and `pestpp-glm` (`.exe` on Windows), a `README.md`, `PESTPP-GLM-CHANGES.md`,
-`BUILD-INFO.txt`, `examples/freyberg/` and `LICENSES/`.
+Each archive unpacks to one folder, `pestpp-sup-v0.4.0-beta.11-<platform>`. In it are
+`pestpp-sup`, `pestpp-rev` and `pestpp-glm` (`.exe` on Windows), a `README.md`,
+`PESTPP-GLM-CHANGES.md`, `BUILD-INFO.txt`, `examples/` and `LICENSES/`.
 
 Then, in that folder:
-- **macOS:** `xattr -d com.apple.quarantine pestpp-sup pestpp-glm`. An error saying the attribute
+- **macOS:** `xattr -d com.apple.quarantine pestpp-sup pestpp-rev pestpp-glm`. An error saying the attribute
   does not exist is fine.
-- **Linux:** `chmod +x pestpp-sup pestpp-glm` if they are not executable.
-- **Windows:** `Unblock-File pestpp-sup.exe, pestpp-glm.exe`.
+- **Linux:** `chmod +x pestpp-sup pestpp-rev pestpp-glm` if they are not executable.
+- **Windows:** `Unblock-File pestpp-sup.exe, pestpp-rev.exe, pestpp-glm.exe`.
 
 ## 4. PATH and PESTPP_GLM
 
@@ -100,15 +108,18 @@ Ask the person whether to make this permanent. If yes:
 
 ## 5. Check the installation
 
-All three must succeed:
+All four must succeed:
 
-1. `pestpp-sup --version` prints `pestpp-sup v0.4.0-beta.10`.
+1. `pestpp-sup --version` prints `pestpp-sup v0.4.0-beta.11`.
 2. Running `"$PESTPP_GLM"` with no arguments (`& $env:PESTPP_GLM` in PowerShell) prints a banner
    that includes `version: 6.0.0a4`.
 3. `pestpp-sup prompt rounds` prints the LLM instructions; this shows the program runs.
+4. `pestpp-rev --version` prints `pestpp-rev v0.4.0-beta.11`.
 
 If `pestpp-sup` refuses to start:
-- **macOS:** the quarantine mark was not removed.
+- **macOS:** the quarantine mark was not removed. If the first LLM call later times out
+  ("Failed to connect ... Timeout was reached") while the network works, an outbound firewall
+  such as Little Snitch or LuLu may be holding the connection: tell the person to allow it.
 - **Linux:** an error naming `libcurl.so.4` means libcurl is missing.
 - **Windows:** SmartScreen or an antivirus may have blocked it. Tell the person; they can allow it
   ("More info", "Run anyway", or an antivirus exception for the folder). Do not do that for them.
@@ -148,6 +159,26 @@ with its model. Copy the whole folder to a new one and work in the copy.
      `"noptmax_per_round": 1`. If the model runs take long, ask the person about PANTHER agents
      (`run_command`, see [SETTINGS.md](SETTINGS.md)).
 
+## 7b. With pestpp-rev: the review without the run
+
+If the person runs pestpp-glm themselves, prepare the same files as in step 7 (guardrails, model
+card), but put the settings in `rev.json` next to the control file: the same keys as `sup.json`
+(`model`, `num_ctx` for Ollama, `guardrails`, `model_card_file`), without `pst`, since the control
+file is the argument. Then:
+1. `pestpp-rev -new case.pst` reviews the setup and writes `case_r0.pst`. The first LLM call is
+   made at once, so a connection problem shows here.
+2. The person runs pestpp-glm on `case_r0.pst`, with the pestpp-glm of this archive (their own
+   PANTHER agents too, if they have them). Do not start that run for them without asking.
+3. `pestpp-rev case_r0.pst` reviews that run and writes `case_r1.pst`; then `case_r1.pst` is run,
+   reviewed into `case_r2.pst`, and so on.
+
+After each review:
+- Show the person the report it wrote next to the control files, `REVIEW_<file>_<date>_<time>.md`:
+  what was changed, what was refused and why.
+- Go through its "For your review" points with them.
+- pestpp-rev never changes the file it reads.
+- A review that was made already is not made again without `--force`.
+
 ## 8. Run
 
 Tell the person roughly what a run does and how long one model run of their case takes. Ask before
@@ -162,10 +193,13 @@ finished run can be continued with `pestpp-sup run sup.json --resume` after rais
 
 Tell the person:
 - where pestpp-sup is installed, and whether PATH and `PESTPP_GLM` were made permanent;
-- the output of the three checks in step 5;
+- the output of the four checks in step 5;
 - which LLM is set up, and whether the connection worked;
 - where the copy of the case is, and the result of `pestpp-sup check`;
-- if a run was made: how it ended and the best phi. Both are in `supervisor/summary.json`.
+- if a run was made with pestpp-sup: how it ended and the best phi. Both are in
+  `supervisor/summary.json`;
+- with pestpp-rev: the control files written so far (`case_r0.pst`, ...) and the latest `REVIEW_...md`
+  report.
 
 For problems, the person can open an issue at
 https://github.com/cfbrush/pestpp-sup-beta/issues with the output of `pestpp-sup --version`, the

@@ -1,11 +1,12 @@
-# pestpp-sup (beta)
+# pestpp-sup and pestpp-rev (beta)
 
 pestpp-sup runs **pestpp-glm** calibrations in rounds and lets a large language model (LLM) review
 each round. Before the first model run it reads your PEST control file (`.pst`) and asks the LLM
 about the setup. It then runs pestpp-glm for a few iterations (`NOPTMAX`), reads pestpp-glm's
 results, and sends them to the LLM with your model description and physical limits. The LLM
 suggests changes; pestpp-sup checks every change against the parameter table and your guardrails,
-writes a new control file with the changes that pass, and starts the next round.
+writes a new control file with the changes that pass, and starts the next round. If you run
+pestpp-glm yourself, `pestpp-rev` gives you the same review between your own runs.
 
 Changes the LLM can make include fixing or freeing parameters, widening bounds, switching
 parameters between linear and log space, adjusting lambdas and change limits, switching from
@@ -16,13 +17,19 @@ reply and decision is written to a log folder you can read afterwards.
 **This is a beta**, and you are invited to try it on a calibration of your own and tell us what
 you see.
 
+**Two ways to use it.** `pestpp-sup run` runs the whole calibration: rounds of pestpp-glm with the
+LLM's review between them. `pestpp-rev` gives you only the LLM review: of your PEST control file
+before the first run, and of each pestpp-glm run's results after it. You run pestpp-glm yourself;
+`pestpp-rev` writes the control file for the next run (see "What is new in beta.11").
+
 **Using an AI coding agent?** Claude Code, Codex or a similar agent can install pestpp-sup and
-prepare and start a run for you. Tell it:
+prepare and start a run for you, or set up pestpp-rev for the review of your own runs. Tell it:
 
 > Install pestpp-sup from https://github.com/cfbrush/pestpp-sup-beta following its AGENTS.md, then
 > help me set up a run of my case in `<folder of your case>`.
 
-[AGENTS.md](AGENTS.md) tells the agent each step and what to ask you. It does not handle your API
+[AGENTS.md](AGENTS.md) tells the agent each step and what to ask you, starting with which of the two
+ways you want to work. It does not handle your API
 key: you set that yourself. It works in a copy of your case folder and asks before changing your
 PATH or starting a calibration. The physical limits for your parameters (the guardrails) come
 from you; the agent drafts the file and asks you to correct it.
@@ -44,18 +51,18 @@ fork [cfbrush/pestpp](https://github.com/cfbrush/pestpp).
 
 ## Download
 
-The current beta is **v0.4.0-beta.10**:
-[releases page](https://github.com/cfbrush/pestpp-sup-beta/releases/tag/v0.4.0-beta.10).
+The current beta is **v0.4.0-beta.11**:
+[releases page](https://github.com/cfbrush/pestpp-sup-beta/releases/tag/v0.4.0-beta.11).
 
 | Archive | For |
 |---|---|
-| `pestpp-sup-v0.4.0-beta.10-windows-x64.zip` | 64-bit Windows 10 (version 1903 or later) or Windows 11 |
-| `pestpp-sup-v0.4.0-beta.10-linux-x64.tar.gz` | x86-64 Linux with glibc 2.29 or newer (Ubuntu 20.04+, Debian 11+, RHEL/Rocky/Alma 9, Fedora 30+); needs the system's libcurl |
-| `pestpp-sup-v0.4.0-beta.10-macos-arm64.tar.gz` | Macs with an Apple processor (M1 and later), macOS 12.0 or newer |
+| `pestpp-sup-v0.4.0-beta.11-windows-x64.zip` | 64-bit Windows 10 (version 1903 or later) or Windows 11 |
+| `pestpp-sup-v0.4.0-beta.11-linux-x64.tar.gz` | x86-64 Linux with glibc 2.29 or newer (Ubuntu 20.04+, Debian 11+, RHEL/Rocky/Alma 9, Fedora 30+); needs the system's libcurl |
+| `pestpp-sup-v0.4.0-beta.11-macos-arm64.tar.gz` | Macs with an Apple processor (M1 and later), macOS 12.0 or newer |
 | `SHA256SUMS.txt` | checksums to verify a download |
 
 Each archive contains:
-- `pestpp-sup`, the supervisor;
+- `pestpp-sup`, the supervisor, and `pestpp-rev`, the review without the run;
 - the `pestpp-glm` it needs (see above);
 - a `README.md` with installation and a first run;
 - the example files;
@@ -83,29 +90,52 @@ The programs are not code-signed. Windows SmartScreen and macOS will warn the fi
 1. Unpack the archive into a folder of its own and put that folder on your PATH.
 2. Set `PESTPP_GLM` to the full path of the `pestpp-glm` in that folder.
 3. Connect the LLM: set its key or address as [LLM-SETUP.md](LLM-SETUP.md) describes.
-4. Check: `pestpp-sup --version` prints `pestpp-sup v0.4.0-beta.10`.
+4. Check: `pestpp-sup --version` prints `pestpp-sup v0.4.0-beta.11`.
 5. In a copy of your case folder: `pestpp-sup check case.pst`, then write a `guardrails.yaml`, a
    `model_card.md` and a `sup.json` (start from `examples/freyberg/`), with the `model` of your LLM.
 6. Run: `pestpp-sup run sup.json`. The first LLM call comes before the first model run, so a
    connection problem shows within a minute or two.
 
+**With your own pestpp-glm runs (pestpp-rev).** Steps 1 to 4 as above (`pestpp-rev --version` prints
+`pestpp-rev v0.4.0-beta.11`), then in a copy of your case folder:
+
+5. Write a `guardrails.yaml` and a `model_card.md` as above, and a `rev.json` next to the control
+   file with the same settings as a `sup.json` (the `model` of your LLM, `guardrails`,
+   `model_card_file`), without `pst`.
+6. `pestpp-rev -new case.pst` reviews the setup and writes `case_r0.pst`.
+7. Run pestpp-glm on `case_r0.pst` as you always do, with the pestpp-glm of the archive.
+8. `pestpp-rev case_r0.pst` reviews that run and writes `case_r1.pst`; run it, review it, and so on.
+
+Each review writes its report next to your files, `REVIEW_<file>_<date>_<time>.md`: what was
+changed, what was refused and why, and the points for your own review.
+
 The `README.md` in the archive walks through each step. [SETTINGS.md](SETTINGS.md) lists every
 command and setting.
 
-## What is new in beta.10
+## What is new in beta.11
 
-- **Separate LLM instructions for the first call and for the rounds.** The decision before the
-  first model run gets a shorter text about setup only. Either text can be replaced with a file of
-  your own (`system_prompt_pre_run_file`, `system_prompt_file`). `pestpp-sup prompt pre_run
-  my_pre_run.md` writes the packaged text as a starting point. A table of your parameter groups
-  (quantity, units, usual range) in that file lets the LLM check the starting ranges against what
-  is known about such a quantity. See `examples/system_text/`.
-- **Per-group ranges in the first call.** For each parameter group, the first call sees the number
-  of adjustable parameters, their transform, and the smallest and largest starting value and
-  bounds.
-- **pestpp-glm writes its run record as upstream PEST++ does** unless the new option
-  `++glm_rec_full_precision(true)` is set. pestpp-sup sets it for the runs it starts, because it
-  reads small lambdas (below 0.005) from that record.
+- **pestpp-rev, the review without the run.** If you would rather run pestpp-glm yourself,
+  `pestpp-rev` does what pestpp-sup does between rounds:
+  - `pestpp-rev -new case.pst` reviews the setup and writes `case_r0.pst`;
+  - after you run pestpp-glm on it, `pestpp-rev case_r0.pst` reviews that run and writes
+    `case_r1.pst`, and so on.
+  Each review's report is written next to your files as `REVIEW_<file>_<date>_<time>.md`, with what
+  was changed, what was refused and why, and the points for your own review. See
+  [SETTINGS.md](SETTINGS.md).
+- **A command of yours between rounds.** `pre_round_command` runs before each round and may rewrite
+  model inputs that should follow the parameters. `examples/system_text/` was the first example of
+  your own text for the LLM; `examples/c2vsim_pumping/` is the first example of this: it
+  regenerates C2VSimCG's fixed pumping with the model's supply adjustment when phi has moved enough,
+  and keeps agents on other machines on the right pumping.
+- **Known issue (pestpp-glm):** in one long run the PANTHER master stopped taking results from its
+  agents and spun without progress. If a round's `.rmr` file stops growing while the agents are
+  idle, end the master (`kill` its process); pestpp-sup reads the round's finished iterations and
+  goes on.
+- **macOS with an outbound firewall** (Little Snitch, LuLu): allow `pestpp-sup` and `pestpp-rev` to
+  connect to your LLM provider when it asks; until then their LLM calls time out.
+
+Beta.10 brought separate LLM instructions for the first call and for the rounds, a text file of your
+own for either, and per-group ranges in the first call.
 
 ## Reporting
 

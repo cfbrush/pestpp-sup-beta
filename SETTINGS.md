@@ -1,6 +1,6 @@
 # pestpp-sup commands and settings
 
-For v0.4.0-beta.10. Start with the `README.md` in the archive (installation and a first run) and
+For v0.4.0-beta.11. Start with the `README.md` in the archive (installation and a first run) and
 [LLM-SETUP.md](LLM-SETUP.md) (connecting the LLM); this page is the reference.
 
 ## Commands
@@ -17,6 +17,9 @@ pestpp-sup ask sup.json b.json 2 d.json   # the prompt and LLM call for a saved 
 pestpp-sup validate sup.json round.pst params.json b.json d.json out.json   # validate a saved decision as a run would
 pestpp-sup replay --config sup.json --round -1 --repeats 10 --out replays/a   # ask a saved round again (see below)
 pestpp-sup --version               # which build this is; quote it in a report
+
+pestpp-rev -new case.pst           # review the setup, write case_r0.pst (see "pestpp-rev" below)
+pestpp-rev case_r0.pst             # review your pestpp-glm run of case_r0.pst, write case_r1.pst
 ```
 
 **`pestpp-sup panther <case.pst> [n_agents=10] [port=4019]`** runs pestpp-glm with PANTHER agents
@@ -55,6 +58,9 @@ A JSON file; lines starting with `//` are comments. Only `pst` is required.
 | `system_prompt_file` | – | the run's own instructions for the decisions after each round, in place of the packaged ones (plain markdown; a leading `<!-- -->` block is not sent). The decision before the first run keeps its packaged text unless `system_prompt_pre_run_file` is set: see "The LLM's instructions" |
 | `system_prompt_pre_run_file` | – | the run's own instructions for the decision before the first model run, in place of the packaged ones; the place for a table of what the parameter groups are (quantity, units, usual range). The rounds keep their text |
 | `split_advisor_command` | – | optional command run after each round with `{rei}` (best iterate's residuals), `{pst}` (the round's control file) and `{out}` (JSON to write), each quoted by the core; its result goes into the bundle as `split_advisor`. |
+| `pre_round_command` | – | optional command run before each round's pestpp-glm, on the round's final control file, that may rewrite model inputs (for example fixed pumping recomputed for the current parameters): see "Before each round" below. Placeholders `{pst}` (the round's control file), `{round}`, `{work_dir}`, `{log_dir}`, `{out}` (JSON to write), each quoted by the core |
+| `inputs_version_par` | – | with `pre_round_command`: a fixed parameter of the control file that gets the model-input version, so that a model run (through a template) can check that its inputs are the current ones |
+| `inputs_publish_dir` | – | with `pre_round_command`: a folder that receives the changed input files, then `inputs_version.txt`, for agents on other machines to fetch |
 | `max_splits_per_round` | 3 | most `split_families` (tied-family splits) one decision may apply |
 | `max_unfix_per_round` | 50 | most parameters one decision may unfix (each adds Jacobian runs; a wildcard is cut at the cap) |
 | `bound_change_review_above` | 50 | a bound change (pattern or `group`) touching more than this many parameters is applied but added to `human_review_flags` |
@@ -87,6 +93,97 @@ A JSON file; lines starting with `//` are comments. Only `pst` is required.
 | `scripted_decisions` | none | JSON list of decisions, one per round, used in place of the LLM (for testing a setup without LLM calls) |
 
 The settings the core enforces on a decision (`allow_bound_value_moves`, `change_limit_min/max`, `max_splits_per_round`, `max_unfix_per_round`, `bound_change_review_above`, `max_bound_widen_factor`, the phimlim ratios and the current measurement phi) are written into each bundle as `supervisor.limits`, so the LLM sees them and `pestpp-sup validate` can check a saved decision exactly as the run did. From the bundle, `validate` and `replay` take the phimlim ratios, the current measurement phi, `max_splits_per_round` and `max_bound_widen_factor` ; the other settings are read from the config, so they have to be the ones of the run. The validator resolves names, patterns and guardrails, then applies the result to a scratch copy of the control file in the order the round will (fix, unfix, log transforms, splits, bounds, increments, hints): whatever that refuses, a split of a parameter the same decision fixes or (with `max_bound_widen_factor` 0) a bound at zero for a parameter it log-transforms, is dropped from the clean decision and listed in `rejected`, and a `noptmax` above the cap is set to it and listed in `adjusted`. The round then applies the clean decision with nothing left to refuse. Three or more core rejections of one kind for the same reason are collapsed to one line (`bounds (N parameters)` with `first`), and the core's own adjustments (a noptmax above the cap) reach the LLM as `adjusted_by_core_last_round`.
+
+## Before each round (`pre_round_command`)
+
+Some model inputs should follow the parameters without being parameters themselves, such as fixed
+pumping that the model's own supply adjustment would compute differently for the new parameters.
+`pre_round_command` runs a command of yours before each round's pestpp-glm, once the round's control
+file is final and PEST++ has accepted it. It works in the work folder and answers in `{out}`:
+
+```json
+{"changed": true, "files": ["C2VSimCG_PumpRates.dat", "C2VSimCG_ElemPump.dat"], "note": "pumping regenerated"}
+```
+
+`examples/c2vsim_pumping/` holds such a command for C2VSimCG, with its setup and the check that
+keeps agents on the right pumping.
+
+`"changed": false` means nothing was done, and the round runs as without the command; the command
+decides itself, round by round, whether there is anything to do. Without the setting nothing of this
+happens. When the inputs changed:
+
+- the model-input version goes up by one: `log_dir/inputs_version.txt`, `inputs_version` in each log
+  entry and in `summary.json`. The files are kept in `log_dir/inputs_vNNN/`, and the work folder gets
+  `inputs_version.txt`, which local agents (`pestpp-sup panther`) receive with their copy of the work
+  folder;
+- `inputs_version_par`, if set, gets the version in the round's control file;
+- `inputs_publish_dir`, if set, receives the files and then `inputs_version.txt`;
+- the round's carry-forward check is skipped (its base run is not expected to reproduce the
+  previous best, so it is not a mismatch), the flat-phi count starts again, and rounds run with
+  earlier inputs no longer compete for the best: `best.pst` and `best.par` come from rounds with the
+  current inputs, `best_inputs/` holds those inputs, and `summary.json` gives the best phi of the
+  earlier ones as `phi_best_earlier_inputs`;
+- the bundle carries `inputs_changed`, and the LLM is told that phi has a new baseline.
+
+A command that exits with an error, writes no answer, or lists a file outside the work folder stops
+the run (`pre_round_command_failed`) before pestpp-glm starts; fix the cause and continue with
+`--resume`, which restores the version. The command runs again when a round is repeated after a
+resume, so it should give the same result when run twice. It should leave no scratch files in the
+work folder: `pestpp-sup panther` copies that folder to every agent.
+
+Agents on other machines keep their own copy of the model and receive only parameter values, so they
+need the new files from somewhere. With `inputs_version_par` and a template that writes its value
+into a small file, the model's run script can compare it with the `inputs_version.txt` next to its
+inputs, fetch the files from (its view of) `inputs_publish_dir` when they differ, and fail the run
+when it cannot get them: a stale agent then reports a failed run, not a wrong one.
+
+## pestpp-rev: the review without the run
+
+`pestpp-rev` is the LLM review of `pestpp-sup run` for those who run pestpp-glm themselves: between
+two runs it asks the LLM, checks every change against the parameter table and the guardrails,
+applies what passes and writes the control file for the next run. It does what a supervised round
+does between its runs, with the same code.
+
+```
+pestpp-rev -new case.pst          # the decision before the first run        -> case_r0.pst
+pestpp-glm case_r0.pst            # your run (or with your PANTHER agents)
+pestpp-rev case_r0.pst            # the review of that run                   -> case_r1.pst
+pestpp-glm case_r1.pst
+pestpp-rev case_r1.pst            #                                          -> case_r2.pst, ...
+```
+
+- **Names:** the file it writes is the input's name, less a trailing `_rN`, plus `_r` and the next
+  number. `-new` always gives `<base>_r0.pst`; a file without `_rN` that you ran gives
+  `<base>_r1.pst`. `-o other.pst` names it yourself. A file that exists is not written again
+  without `--force`, because that run has been reviewed already.
+- **Settings:** `-c config.json` takes the keys of a `sup.json` (`model`, `guardrails`,
+  `model_card_file`, the system text files, the limits such as `max_noptmax` and
+  `max_bound_widen_factor`); without `-c`, a `rev.json` next to the control file is read if there
+  is one; `--model`, `--guardrails` and `--model-card` give the three most used ones on the command
+  line and win over the file. `pst` is not needed in that file: the control file is the argument.
+- **What it carries from a run:** the best iterate's values, a lambda window around the accepted
+  lambda, central derivatives once the run used them, NOPTMAX (yours, unless the LLM asks for
+  another, capped by `max_noptmax`), and, when nothing changed the parameter set, the run's Jacobian
+  as `++base_jacobian` (kept as `case_rev/base_NNN.jcb`, since your next run overwrites
+  `case_rN.jcb`).
+- **What it asks of pestpp-glm:** each file it writes has `++glm_rec_full_precision(true)` (the
+  lambdas of the run record with their digits) and, where your file had it false,
+  `++iteration_summary(true)` (no `.iobj` otherwise). Run the pestpp-glm that comes with pestpp-sup.
+  A review names any output the run did not leave (`.rec`, `.jcb`, `.rei0`, `.log`) and what is
+  missing without it; it refuses outputs older than the control file.
+- **The report** of each review is written next to the control files as
+  `REVIEW_<new file>_<date>_<time>.md` (for example `REVIEW_case_r1_2026-11-24_0712.md`) and
+  printed: what was applied, refused and adjusted, with the reasons, the LLM's diagnosis, the flags
+  for your review ("For your review"), the options it asked of pestpp-glm, and for `-new` the lines
+  of `pestpp-sup check`.
+- **Its folder** `case_rev/`, next to the control file, holds what a run's log folder holds: the
+  bundles, prompts, replies and decisions, `supervisor_log.jsonl` with one line per review, the
+  family structure that unfix restores from, and a copy of each report (`review_pre_run.md`,
+  `review_NNN.md`). Each review gives the LLM the history of the earlier ones. A
+  second `-new` in a folder with reviews needs `--force` (or another `log_dir` in the config).
+- **Not in pestpp-rev:** `pre_round_command`, the final polish, the round archives and the flat-phi
+  stop belong to `pestpp-sup run`, which drives the rounds. When the LLM says stop, the new file is
+  still written and the report says so: you decide.
 
 ## The LLM's instructions
 

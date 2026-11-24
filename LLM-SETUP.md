@@ -1,9 +1,11 @@
-# Connecting pestpp-sup to an LLM
+# Connecting pestpp-sup and pestpp-rev to an LLM
 
-pestpp-sup calls the LLM itself over HTTPS; nothing else needs to be installed. You choose the LLM
-with the `model` setting in `sup.json`, and give it what it needs to connect, usually an API key,
-in an environment variable. Keys never go into `sup.json`, and pestpp-sup does not write them into
-its logs.
+Both programs, `pestpp-sup` and `pestpp-rev`, call the LLM themselves over HTTPS, in the same way;
+nothing else needs to be installed. You choose the LLM with the `model` setting, in `sup.json` for
+pestpp-sup or `rev.json` (next to the control file) for pestpp-rev; `pestpp-rev --model <name>`
+works too. Wherever this page says `sup.json`, the same lines go into `rev.json`. You give the
+program what it needs to connect, usually an API key, in an environment variable. Keys never go into
+these files, and neither program writes them into its logs.
 
 Pick one of the three routes below.
 
@@ -39,7 +41,8 @@ Free to run, and nothing leaves your network. You need a machine with enough mem
 
    Set the context size `num_ctx`. Ollama's own default context is small, and a prompt longer than 
    it is cut off without an error; the prompt is about 20 000 tokens.
-3. If Ollama runs on another machine, set `OLLAMA_HOST` on the machine that runs pestpp-sup to
+3. If Ollama runs on another machine, set `OLLAMA_HOST` on the machine that runs pestpp-sup or
+   pestpp-rev to
    that machine's address, for example `192.168.1.20` or `192.168.1.20:11434`. The default is this
    machine, port 11434. On the other machine Ollama must accept network connections: start it with
    `OLLAMA_HOST=0.0.0.0` set there.
@@ -67,7 +70,7 @@ llama.cpp server, a LiteLLM proxy), give its address and the model name as the s
 "llm_api_key_env": "MY_SERVER_KEY"
 ```
 
-pestpp-sup sends requests to `<llm_base_url>/chat/completions`. `llm_api_key_env` names the
+pestpp-sup and pestpp-rev send requests to `<llm_base_url>/chat/completions`. `llm_api_key_env` names the
 environment variable that holds the key; leave it out for a server that needs none. Such a server
 sets its context size itself (`num_ctx` does not reach it); make it at least 32 000 tokens.
 
@@ -89,21 +92,30 @@ Use the variable name of your route in place of `ANTHROPIC_API_KEY`.
 
 ## Checking the connection
 
-The first LLM call comes before the first model run: pestpp-sup asks about the setup before it
-starts pestpp-glm. So `pestpp-sup run sup.json` shows within a minute or two whether the
-connection works:
+The first LLM call comes before any model run:
+- `pestpp-sup run sup.json` asks about the setup before it starts pestpp-glm;
+- `pestpp-rev -new case.pst` does nothing else.
 
-- **It works:** the log shows the decision before the first run, and pestpp-glm starts.
-- **It doesn't:** the run stops with the provider's message. A missing or wrong key, an unknown
-  model name or a bad request stops at once. A server that cannot be reached, a timeout or a rate
-  limit is retried a few times first (`llm_retries`, `llm_retry_wait`).
+So either shows within a minute or two whether the connection works:
 
-Each call is saved in the run's `supervisor/` folder (`llm_reply_*.json`, `llm_decision_*.json`)
-with its token counts. For a local or self-hosted model, compare the reply's `prompt_tokens` with
-the size of the prompt the first time: a much smaller number means the server cut the prompt.
+- **It works:** pestpp-sup's log shows the decision before the first run and pestpp-glm starts;
+  pestpp-rev writes `case_r0.pst` and its report.
+- **It doesn't:** the program stops with the provider's message, and pestpp-rev writes nothing. A
+  missing or wrong key, an unknown model name or a bad request stops at once. A server that cannot
+  be reached, a timeout or a rate limit is retried a few times first (`llm_retries`,
+  `llm_retry_wait`).
+- **macOS with an outbound firewall** (Little Snitch, LuLu): a timeout while the network otherwise
+  works ("Failed to connect ... Timeout was reached") is often the firewall holding the program's
+  first connection. Allow the program when the firewall asks; each new version asks again.
+
+Each call is saved with its token counts: in pestpp-sup's `supervisor/` folder, or in pestpp-rev's
+`<case>_rev/` folder (`llm_reply_*.json`, `llm_decision_*.json`). For a local or self-hosted
+model, compare the reply's `prompt_tokens` with the size of the prompt the first time: a much
+smaller number means the server cut the prompt.
 
 ## Costs
 
-With Claude or a paid service, each round is one call, plus one before the first run. A call
+With Claude or a paid service, pestpp-sup makes one call per round plus one before the first run,
+and pestpp-rev one call per review. A call
 sends about 20 000 tokens and gets a few thousand back; your provider's price list turns that into
 a cost. Each call's token use is in `llm_decision_*.json`.
