@@ -61,6 +61,7 @@ A JSON file; lines starting with `//` are comments. Only `pst` is required.
 | `pre_round_command` | – | optional command run before each round's pestpp-glm, on the round's final control file, that may rewrite model inputs (for example fixed pumping recomputed for the current parameters): see "Before each round" below. Placeholders `{pst}` (the round's control file), `{round}`, `{work_dir}`, `{log_dir}`, `{out}` (JSON to write), each quoted by the core |
 | `inputs_version_par` | – | with `pre_round_command`: a fixed parameter of the control file that gets the model-input version, so that a model run (through a template) can check that its inputs are the current ones |
 | `inputs_publish_dir` | – | with `pre_round_command`: a folder that receives the changed input files, then `inputs_version.txt`, for agents on other machines to fetch |
+| `zero_weight_locations` | – | flags (`pulling`, `floor`, `offset`, `pinned`) whose locations get weight 0 in the next control file, for the rest of the run: see "Observations to refine or remove" below |
 | `max_splits_per_round` | 3 | most `split_families` (tied-family splits) one decision may apply |
 | `max_unfix_per_round` | 50 | most parameters one decision may unfix (each adds Jacobian runs; a wildcard is cut at the cap) |
 | `bound_change_review_above` | 50 | a bound change (pattern or `group`) touching more than this many parameters is applied but added to `human_review_flags` |
@@ -136,6 +137,40 @@ need the new files from somewhere. With `inputs_version_par` and a template that
 into a small file, the model's run script can compare it with the `inputs_version.txt` next to its
 inputs, fetch the files from (its view of) `inputs_publish_dir` when they differ, and fail the run
 when it cannot get them: a stale agent then reports a failed run, not a wrong one.
+
+## Observations to refine or remove
+
+After each round, pestpp-sup writes `observations_review_siter_NNN.md` (pestpp-rev: a section of
+each report) and a log line. A location is an observation name without its trailing `_<number>`: a
+well, a gauge. Listed are the locations whose misfit the parameters cannot or should not fit, by
+what they do to the estimate:
+
+- **pulling**: barely sensitive, yet steering the parameter step (a large share of the gradient for
+  little sensitivity): it biases the parameters. Refine, down-weight or remove these first.
+- **floor**: barely sensitive and inert: it only adds to phi.
+- **offset**: a constant misfit, the mean residual 3 times its spread or more: datum, well
+  elevation, units, layer?
+- **pinned**: simulated at its lowest value much of the time (dry?).
+- **\***: parameters that carried much of the location's sensitivity were fixed earlier in the run;
+  the table names them. A floor location without the mark may have only parameters near it that
+  were fixed from the start.
+
+A table above the list compares flagged with ok observations in each group (locations,
+observations, RMS weight, RMS residual, shares of phi and of the gradient) and says whether the
+weights differ between them; it is for you, not the LLM. The LLM gets the first 8 locations (about
+700 tokens) and is asked to name pulling ones first in its points for your review.
+
+Weights stay your decision, unless you set `zero_weight_locations`, e.g. `["pulling"]`: then every
+observation of such a location gets weight 0 in the next control file and keeps it for the rest of
+the run (`zero_weighted.json` lists them, with the round). A location can become pulling only in a
+later round, and it can be a whole stream gauge: in a test on a C2VSimCG case, a gauge with 458
+observations and 11% of phi was zeroed after round 1. The next round has a new baseline, as after
+changed model inputs: its carry-forward check is skipped, the flat-phi count starts again, and only
+rounds with the same weights compete for the best. `best.pst` has your original weights with the
+best parameters; `best_zeroed.pst` is the file as the rounds ran it. With pestpp-rev, the new
+control file has the zeros and your weights stay in `<case>_rev/original.pst`. Zeroing pulling
+locations removes a bias; zeroing offset or floor locations hides misfit that may be a data error
+you want to see.
 
 ## pestpp-rev: the review without the run
 
@@ -254,10 +289,13 @@ For each round `NNN`:
 - `decision_siter_NNN.json`: what was applied, rejected or adjusted, and why;
 - `pst_siter_NNN.pst`: the round's control file;
 - `run_siter_NNN.log`: pestpp-glm's console output;
-- `round_NNN.zip` or `round_NNN/`: the round's pestpp-glm outputs.
+- `round_NNN.zip` or `round_NNN/`: the round's pestpp-glm outputs;
+- `observations_review_siter_NNN.md` and `.json`: the observations to refine or remove.
 
 The decision before the first run has the same files with `pre_run` in place of `siter_NNN`.
-`best.pst` and `best.par` hold the best parameters over all rounds. `summary.json` gives the best
+`best.pst` and `best.par` hold the best parameters over all rounds (with `zero_weight_locations`, also
+`best_zeroed.pst`, and `zero_weighted.json`; `fixed_acting.json` records which locations parameters
+fixed during the run acted on). `summary.json` gives the best
 phi, the round that found it and the version of pestpp-sup. `supervisor_log.jsonl` has one line per
 round.
 

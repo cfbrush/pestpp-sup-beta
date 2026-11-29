@@ -175,7 +175,8 @@ file is the argument. Then:
 After each review:
 - Show the person the report it wrote next to the control files, `REVIEW_<file>_<date>_<time>.md`:
   what was changed, what was refused and why.
-- Go through its "For your review" points with them.
+- Go through its "For your review" points with them, and its "Observations to refine or remove"
+  section: changing or zeroing weights is the person's decision, not yours.
 - pestpp-rev never changes the file it reads.
 - A review that was made already is not made again without `--force`.
 

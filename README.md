@@ -127,6 +127,18 @@ command and setting.
   your own text for the LLM; `examples/c2vsim_pumping/` is the first example of this: it
   regenerates C2VSimCG's fixed pumping with the model's supply adjustment when phi has moved enough,
   and keeps agents on other machines on the right pumping.
+- **Observations to refine or remove.** After each round (and in each pestpp-rev report), a section
+  lists the locations (a well, a gauge) whose misfit the parameters cannot or should not fit:
+  **pulling** ones, barely sensitive yet steering the parameter step, bias the estimate; **floor**
+  ones only add to phi; **offset** (a constant misfit: datum, elevation, layer?) and **pinned** ones
+  (simulated at their lowest value, e.g. dry) point to data or structure. A table compares them
+  with the other observations of each group. The LLM sees the first few and names the pulling ones
+  first in its points for your review.
+- **`zero_weight_locations`** (off unless set): weight 0, for the rest of the run, for the locations
+  with the flags you list, e.g. `["pulling"]`. A location can be a whole stream gauge. `best.pst`
+  keeps your weights. See [SETTINGS.md](SETTINGS.md).
+- **DeepSeek tested.** The hosted OpenAI-compatible route has now made real calls
+  (`deepseek/deepseek-v4-pro`); see [LLM-SETUP.md](LLM-SETUP.md).
 - **Known issue (pestpp-glm):** in one long run the PANTHER master stopped taking results from its
   agents and spun without progress. If a round's `.rmr` file stops growing while the agents are
   idle, end the master (`kill` its process); pestpp-sup reads the round's finished iterations and

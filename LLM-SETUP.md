@@ -49,13 +49,16 @@ Free to run, and nothing leaves your network. You need a machine with enough mem
 
 ## 3. An OpenAI-compatible service
 
-Implemented but not yet used for a real calibration; please report how it goes.
+Tested with DeepSeek (`deepseek/deepseek-v4-pro`) in beta.11: a decision on a Freyberg round on
+macOS, and a pestpp-sup run on Windows, both read and applied. A reasoning model like this one takes
+a minute or more per call and spends most of its reply tokens thinking. The other providers below
+have not been called yet; please report how they go.
 
 | `model` | Environment variable with the key |
 |---|---|
 | `openai/gpt-5` (any OpenAI model) | `OPENAI_API_KEY` |
 | `openrouter/<vendor>/<model>` | `OPENROUTER_API_KEY` |
-| `deepseek/deepseek-reasoner` | `DEEPSEEK_API_KEY` |
+| `deepseek/deepseek-v4-pro` (or `deepseek/deepseek-flash`) | `DEEPSEEK_API_KEY` |
 | `gemini/gemini-2.5-pro` | `GEMINI_API_KEY` |
 | `groq/<model>` | `GROQ_API_KEY` |
 | `mistral/<model>` | `MISTRAL_API_KEY` |
