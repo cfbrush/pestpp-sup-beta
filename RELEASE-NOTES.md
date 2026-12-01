@@ -69,7 +69,8 @@ differ from v0.4.0-beta.10's. Everything else is used only when asked for. The p
   (458 observations, 11% of phi) was floor in round 0, pulling in round 1, and zeroed from round 2.
   `["pulling"]` can therefore remove a whole gauge; the log and the review name each one zeroed.
 
-- **`examples/freyberg/prepare_freyberg.py`, fixed on macOS and Linux:** the `python` it gives the
+- **`examples/freyberg/prepare_freyberg.py`, fixed on macOS and Linux** (in the development
+  repository, not in the archives): the `python` it gives the
   agents (`sup_bin/python`) is now a two-line script that runs the interpreter by its full path,
   not a symlink to it. A venv's python started through a link elsewhere does not find its
   `pyvenv.cfg` and runs as the base interpreter, without the venv's packages, so every model run
