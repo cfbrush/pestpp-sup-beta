@@ -75,7 +75,8 @@ differ from v0.4.0-beta.10's. Everything else is used only when asked for. The p
   not a symlink to it. A venv's python started through a link elsewhere does not find its
   `pyvenv.cfg` and runs as the base interpreter, without the venv's packages, so every model run
   failed ("No module named pandas"); a copy of the work folder also held the binary, not the link.
-  Windows was not affected (it uses the interpreter's own folder).
+  Windows was not affected (it uses the interpreter's own folder). Checked on macOS and Linux with a
+  venv's python: the wrapper is written and a Freyberg model run through it succeeds.
 
 To know when upgrading:
 
