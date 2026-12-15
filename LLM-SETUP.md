@@ -7,7 +7,8 @@ works too. Wherever this page says `sup.json`, the same lines go into `rev.json`
 program what it needs to connect, usually an API key, in an environment variable. Keys never go into
 these files, and neither program writes them into its logs.
 
-Pick one of the three routes below.
+Pick one of the three routes below. A provider that none of them reaches can be called by a program
+of your own: see route 4.
 
 ## 1. Claude (Anthropic API)
 
@@ -76,6 +77,55 @@ llama.cpp server, a LiteLLM proxy), give its address and the model name as the s
 pestpp-sup and pestpp-rev send requests to `<llm_base_url>/chat/completions`. `llm_api_key_env` names the
 environment variable that holds the key; leave it out for a server that needs none. Such a server
 sets its context size itself (`num_ctx` does not reach it); make it at least 32 000 tokens.
+
+## 4. Your own program (`llm_command`)
+
+For a provider or a route the three above do not cover, pestpp-sup and pestpp-rev can hand the call
+to an external program. Name it in `sup.json` (or `rev.json`):
+
+```json
+"model": "my-route/some-model",
+"llm_command": "/full/path/to/my_llm_program"
+```
+
+With `llm_command` set, the program makes every LLM call and the built-in routes are not used; no
+API key is asked for. `model` is passed on as you wrote it and is yours to interpret. Avoid a name
+that starts with `claude-`, `ollama/`, `omlx/` or one of the provider prefixes of route 3: those
+belong to the built-in routes.
+
+**How it is called.** Once per review, from the case folder, with these arguments added to your
+command:
+
+```
+<llm_command> --request R.json --reply OUT.json --config sup.json --round N --log-dir DIR [--think off]
+```
+
+| Argument | What it is |
+|---|---|
+| `--request` | a JSON file to read: `system` (the instructions) and `user` (the bundle and the question), both text; also `round` and `approx_tokens` |
+| `--reply` | the JSON file your program must write |
+| `--config` | the `sup.json` or `rev.json` of the run, for settings such as `model`, `max_tokens`, `llm_timeout`, `llm_retries` |
+| `--round` | the round number; -1 for the call before the first run |
+| `--log-dir` | the run's log folder, if you want to keep a log of your own there |
+| `--think off` | only after an `ollama/` model spent its whole reply thinking; other programs never get it |
+
+**The reply file** is one JSON object:
+
+| Field | Needed | What it is |
+|---|---|---|
+| `raw_response` | yes | the model's reply as text, unchanged; pestpp-sup finds and checks the decision in it |
+| `model` | no | the model that answered (default: the `model` setting) |
+| `usage` | no | an object for the logs. If it has a number `prompt_tokens`, it is compared with the size of the prompt sent, and a much smaller number is reported as a prompt cut by the provider. A reply cut off at its token limit is recognised by `stop_reason` `"max_tokens"` or `finish_reason` `"length"` |
+| `elapsed_seconds` | no | for the logs |
+
+**Failure.** A non-zero exit code, or no reply file, is a failed LLM step. Before the first run
+pestpp-sup then starts with the control file as it is; after a round it stops with
+`llm_step_failed` and keeps what the rounds so far produced (continue with `--resume`). pestpp-rev
+writes nothing. The built-in retries do not apply to your program, so it should retry a
+timeout or a rate limit itself (`llm_retries` and `llm_retry_wait` are in the config for that).
+What it prints goes to the round's log in the log folder (`run_siter_NNN.log` for pestpp-sup). Keep keys out of the files it writes.
+
+This interface will stay as it is through the beta versions.
 
 ## Setting an environment variable
 
